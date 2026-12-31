@@ -146,29 +146,4 @@ Development environment:
 | Main framework | M5Unified |
 | Encoder library | M5Unit-Encoder |
 | MIDI communication | HardwareSerial |
-| MIDI baud rate | 31250 |
 
-## Project Status
-
-**Specification phase**
-
-The hardware configuration and basic operation have been defined. Arduino sketch implementation has not started yet.
-
-Planned development steps:
-
-- [ ] Initialize Core2 and display using M5Unified.
-- [ ] Initialize Unit Encoder over I2C.
-- [ ] Initialize Unit MIDI over UART.
-- [ ] Implement program number selection (1–128).
-- [ ] Implement encoder push detection.
-- [ ] Implement MIDI Program Change transmission.
-- [ ] Display the currently selected program number.
-- [ ] Display the last sent program number.
-
-## Design Principles
-
-- Use M5Unified for Core2 initialization and display management.
-- Keep encoder input and MIDI communication independent.
-- Separate the selected program number from the last transmitted program number.
-- Use GM program numbering (1–128) in the user interface.
-- Convert GM program numbers to MIDI data bytes only when transmitting.
