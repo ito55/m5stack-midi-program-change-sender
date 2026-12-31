@@ -41,6 +41,9 @@ static constexpr uint8_t MIDI_CHANNEL = 1;  // 1-16
 // Set to -1 if clockwise rotation decreases the selected program number.
 static constexpr int ENCODER_DIRECTION = 1;
 
+// Unit Encoder reports 2 counts per detent (1 count at the midpoint between clicks).
+static constexpr int ENCODER_COUNTS_PER_CLICK = 2;
+
 // -----------------------------------------------------------------------------
 // Program configuration
 // -----------------------------------------------------------------------------
@@ -66,6 +69,7 @@ int selectedProgram = MIN_PROGRAM_NUMBER;
 int lastSentProgram = 0;  // 0 means no Program Change has been sent yet.
 
 int16_t previousEncoderValue = 0;
+int encoderStepAccumulator = 0;
 
 bool rawButtonState = false;
 bool stableButtonState = false;
@@ -270,8 +274,17 @@ void updateEncoder()
         return;
     }
 
-    int newProgram =
-        selectedProgram + (static_cast<int>(delta) * ENCODER_DIRECTION);
+    encoderStepAccumulator += static_cast<int>(delta);
+
+    const int clicks = encoderStepAccumulator / ENCODER_COUNTS_PER_CLICK;
+    if (clicks == 0) {
+        return;
+    }
+
+    // Consume only the full clicks and retain any remainder (+/-1).
+    encoderStepAccumulator -= clicks * ENCODER_COUNTS_PER_CLICK;
+
+    int newProgram = selectedProgram + (clicks * ENCODER_DIRECTION);
 
     if (newProgram < MIN_PROGRAM_NUMBER) {
         newProgram = MIN_PROGRAM_NUMBER;
@@ -340,6 +353,7 @@ void setup()
     );
 
     previousEncoderValue = encoder.getEncoderValue();
+    encoderStepAccumulator = 0;
 
     rawButtonState = encoder.getButtonStatus();
     stableButtonState = rawButtonState;
