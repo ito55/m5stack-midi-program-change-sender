@@ -59,6 +59,9 @@ static constexpr uint32_t LOOP_DELAY_MS = 5;
 // Core2's internal I2C devices use the other controller.
 Unit_Encoder encoder;
 
+M5Canvas screenCanvas(&M5.Display);
+bool canvasReady = false;
+
 int selectedProgram = MIN_PROGRAM_NUMBER;
 int lastSentProgram = 0;  // 0 means no Program Change has been sent yet.
 
@@ -69,10 +72,34 @@ bool stableButtonState = false;
 uint32_t buttonStateChangedAt = 0;
 
 // -----------------------------------------------------------------------------
+// Forward declarations
+// -----------------------------------------------------------------------------
+
+void printProgramNumberCanvas(M5Canvas &canvas, int programNumber);
+void printProgramNumberDisplay(int programNumber);
+void drawScreenCanvas();
+void drawScreenDirect();
+void drawScreen();
+void sendProgramChange(int programNumber);
+void updateEncoder();
+void updateEncoderButton();
+
+// -----------------------------------------------------------------------------
 // Display
 // -----------------------------------------------------------------------------
 
-void printProgramNumber(int programNumber)
+void printProgramNumberCanvas(M5Canvas &canvas, int programNumber)
+{
+    if (programNumber < 100) {
+        canvas.print('0');
+    }
+    if (programNumber < 10) {
+        canvas.print('0');
+    }
+    canvas.print(programNumber);
+}
+
+void printProgramNumberDisplay(int programNumber)
 {
     if (programNumber < 100) {
         M5.Display.print('0');
@@ -83,7 +110,49 @@ void printProgramNumber(int programNumber)
     M5.Display.print(programNumber);
 }
 
-void drawScreen()
+void drawScreenCanvas()
+{
+    screenCanvas.fillScreen(TFT_BLACK);
+
+    screenCanvas.setTextColor(TFT_WHITE);
+    screenCanvas.setTextSize(2);
+    screenCanvas.setCursor(16, 18);
+    screenCanvas.print("MIDI Program Change");
+
+    screenCanvas.setTextSize(1);
+    screenCanvas.setTextColor(TFT_WHITE);
+    screenCanvas.setCursor(20, 68);
+    screenCanvas.print("SELECTED");
+
+    screenCanvas.setCursor(175, 68);
+    screenCanvas.print("LAST SENT");
+
+    screenCanvas.setTextSize(4);
+    screenCanvas.setTextColor(TFT_CYAN);
+    screenCanvas.setCursor(20, 90);
+    printProgramNumberCanvas(screenCanvas, selectedProgram);
+
+    screenCanvas.setTextColor(TFT_GREEN);
+    screenCanvas.setCursor(175, 90);
+    if (lastSentProgram == 0) {
+        screenCanvas.print("---");
+    } else {
+        printProgramNumberCanvas(screenCanvas, lastSentProgram);
+    }
+
+    screenCanvas.setTextSize(1);
+    screenCanvas.setTextColor(TFT_WHITE);
+    screenCanvas.setCursor(20, 180);
+    screenCanvas.print("Rotate: Select   Push: Send");
+
+    screenCanvas.setTextColor(TFT_WHITE);
+    screenCanvas.setCursor(20, 205);
+    screenCanvas.printf("MIDI Channel: %u", MIDI_CHANNEL);
+
+    screenCanvas.pushSprite(0, 0);
+}
+
+void drawScreenDirect()
 {
     M5.Display.fillScreen(TFT_BLACK);
 
@@ -103,14 +172,14 @@ void drawScreen()
     M5.Display.setTextSize(4);
     M5.Display.setTextColor(TFT_CYAN);
     M5.Display.setCursor(20, 90);
-    printProgramNumber(selectedProgram);
+    printProgramNumberDisplay(selectedProgram);
 
     M5.Display.setTextColor(TFT_GREEN);
     M5.Display.setCursor(175, 90);
     if (lastSentProgram == 0) {
         M5.Display.print("---");
     } else {
-        printProgramNumber(lastSentProgram);
+        printProgramNumberDisplay(lastSentProgram);
     }
 
     M5.Display.setTextSize(1);
@@ -121,6 +190,37 @@ void drawScreen()
     M5.Display.setTextColor(TFT_WHITE);
     M5.Display.setCursor(20, 205);
     M5.Display.printf("MIDI Channel: %u", MIDI_CHANNEL);
+}
+
+void initCanvas()
+{
+    screenCanvas.setColorDepth(16);
+    canvasReady = screenCanvas.createSprite(
+        M5.Display.width(),
+        M5.Display.height()
+    );
+
+    if (!canvasReady) {
+        // Fallback to 8-bit color depth if 16-bit allocation fails.
+        screenCanvas.setColorDepth(8);
+        canvasReady = screenCanvas.createSprite(
+            M5.Display.width(),
+            M5.Display.height()
+        );
+    }
+
+    if (!canvasReady) {
+        Serial.println("Warning: M5Canvas allocation failed; using direct draw.");
+    }
+}
+
+void drawScreen()
+{
+    if (canvasReady) {
+        drawScreenCanvas();
+    } else {
+        drawScreenDirect();
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -220,6 +320,7 @@ void setup()
     M5.begin(config);
 
     M5.Display.setRotation(0);
+    initCanvas();
 
     // Initialize Unit Encoder on a separate I2C controller using Core2 PORT.A.
     int ex_sda = M5.getPin(m5::ex_i2c_sda);
@@ -229,7 +330,6 @@ void setup()
     } else {
         encoder.begin(&Wire);
     }
-
 
     // Initialize Unit MIDI UART on Core2 PORT.C via ExtPort for Core2.
     Serial2.begin(
